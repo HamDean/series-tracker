@@ -12,11 +12,15 @@
     "dev:client": "npm run dev --prefix client",
     "build": "npm run build --prefix server && npm run build --prefix client",
     "render:build": "npm install --prefix server && npm install --prefix client && npm run build",
+    "netlify:build": "npm install --prefix server && npm install --prefix client && npm run build",
     "start": "npm run start --prefix server",
     "seed": "npm run seed --prefix server",
     "test": "npm run test --prefix server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
+  },
+  "dependencies": {
+    "serverless-http": "^4.0.0"
   }
 }

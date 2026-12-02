@@ -43,9 +43,9 @@ Open **http://localhost:5173** in your browser.
 
 ---
 
-## Deploying for Free (Render Free + Turso Free SQLite)
+## Deploying for Free (Netlify + Turso Free SQLite)
 
-Because Render's Free tier resets local files on sleep/redeploy, Kiroku uses `@libsql/client`:
+Kiroku uses `@libsql/client`:
 - **Local dev**: automatically uses local SQLite (`server/data/kiroku.db`).
 - **Production (free forever)**: connects to a free hosted SQLite database on [Turso](https://turso.tech/) (no credit card required) via `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
 
@@ -56,11 +56,13 @@ Because Render's Free tier resets local files on sleep/redeploy, Kiroku uses `@l
    - `TURSO_DATABASE_URL` (`libsql://...turso.io`)
    - `TURSO_AUTH_TOKEN`
 
-### 2. Deploy on Render Free
+### 2. Deploy on Netlify (Recommended — Instant CDN, No Sleep)
 1. Push this repo to your personal GitHub account.
-2. In the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and connect your repo.
-3. Render reads [`render.yaml`](./render.yaml) (`plan: free`) and prompts you to paste `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
-4. Click **Apply** — Kiroku builds and deploys with a 100% clean, empty persistent database.
+2. In the [Netlify Dashboard](https://app.netlify.com/), click **Add new site → Import an existing project** and select your repo.
+3. Netlify automatically reads [`netlify.toml`](./netlify.toml) (`client/dist` frontend + `netlify/functions/api.mts` Express wrapper).
+4. Add environment variables **`TURSO_DATABASE_URL`** and **`TURSO_AUTH_TOKEN`** (scoped to **Functions**), then deploy.
+
+*(A [`render.yaml`](./render.yaml) Blueprint is also included if you prefer Render Free.)*
 
 ---
 
