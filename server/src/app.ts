@@ -11,7 +11,10 @@ import { RecommendationService } from './services/recommendationService.js';
 import { createEntriesRouter } from './routes/entries.js';
 import { createDiscoveryRouter } from './routes/discovery.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const currentDir =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : process.cwd();
 
 export interface AppDependencies {
   db: DbClient;
@@ -43,13 +46,15 @@ export function createApp({ db, anilistClient }: AppDependencies) {
     })
   );
 
-  // Serve built frontend in production (when client/dist exists)
-  const clientDistDir = path.resolve(__dirname, '../../client/dist');
-  if (fs.existsSync(clientDistDir)) {
-    app.use(express.static(clientDistDir));
-    app.get(/^(?!\/api\/).*/, (_req, res) => {
-      res.sendFile(path.join(clientDistDir, 'index.html'));
-    });
+  // Serve built frontend in non-Netlify production (Netlify CDN serves client/dist directly)
+  if (!process.env.NETLIFY) {
+    const clientDistDir = path.resolve(currentDir, '../../client/dist');
+    if (fs.existsSync(clientDistDir)) {
+      app.use(express.static(clientDistDir));
+      app.get(/^(?!\/api\/).*/, (_req, res) => {
+        res.sendFile(path.join(clientDistDir, 'index.html'));
+      });
+    }
   }
 
   // Centralized error handler
