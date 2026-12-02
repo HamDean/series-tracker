@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
-import { createEntry, getRecommendations } from '../api/client';
+import { createEntry, getCachedRecommendations, getRecommendations } from '../api/client';
 import { SEASON_LABELS, type AnimeSeason, type RecommendationItem } from '../types';
 
 const SCORE_PRESETS = [70, 75, 80, 85];
@@ -12,28 +12,40 @@ interface RecommendationsPageProps {
 
 export function RecommendationsPage({ onAddedToList, onNotify }: RecommendationsPageProps) {
   const [minScore, setMinScore] = useState(75);
-  const [items, setItems] = useState<RecommendationItem[]>([]);
-  const [topGenres, setTopGenres] = useState<string[]>([]);
-  const [basedOn, setBasedOn] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedRecommendations(75);
+  const [items, setItems] = useState<RecommendationItem[]>(initialCached?.items ?? []);
+  const [topGenres, setTopGenres] = useState<string[]>(initialCached?.topGenres ?? []);
+  const [basedOn, setBasedOn] = useState<string[]>(initialCached?.basedOn ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [error, setError] = useState<string | null>(null);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(initialCached?.warning ?? null);
   const [addedIds, setAddedIds] = useState<Set<number>>(new Set());
   const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
 
-  const loadRecs = useCallback(async () => {
-    setLoading(true);
+  const loadRecs = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh ? getCachedRecommendations(minScore) : null;
+    if (cached) {
+      setItems(cached.items);
+      setTopGenres(cached.topGenres);
+      setBasedOn(cached.basedOn);
+      setWarning(cached.warning ?? null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     setError(null);
-    setWarning(null);
     try {
-      const res = await getRecommendations(minScore);
+      const res = await getRecommendations(minScore, { forceRefresh });
       setItems(res.items);
       setTopGenres(res.topGenres);
       setBasedOn(res.basedOn);
-      if (res.warning) setWarning(res.warning);
+      setWarning(res.warning ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load recommendations.');
-      setItems([]);
+      if (!cached) {
+        setError(err instanceof Error ? err.message : 'Failed to load recommendations.');
+        setItems([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -127,7 +139,7 @@ export function RecommendationsPage({ onAddedToList, onNotify }: Recommendations
       {error && (
         <div className="banner banner-error">
           <span>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={loadRecs}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadRecs(true)}>
             Retry
           </button>
         </div>

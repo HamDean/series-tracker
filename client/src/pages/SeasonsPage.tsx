@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
-import { createEntry, getSeasons } from '../api/client';
+import { createEntry, getCachedSeasons, getSeasons } from '../api/client';
 import { SEASON_LABELS, STATUS_LABELS, type AnimeSeason, type SeasonalMediaItem } from '../types';
 
 type SeasonTab = 'current' | 'next' | 'upcoming';
@@ -18,25 +18,36 @@ interface SeasonsPageProps {
 
 export function SeasonsPage({ onAddedToList, onNotify }: SeasonsPageProps) {
   const [tab, setTab] = useState<SeasonTab>('current');
-  const [label, setLabel] = useState('Seasonal Releases');
-  const [items, setItems] = useState<SeasonalMediaItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedSeasons({ tab: 'current' });
+  const [label, setLabel] = useState(initialCached?.label ?? 'Seasonal Releases');
+  const [items, setItems] = useState<SeasonalMediaItem[]>(initialCached?.items ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [error, setError] = useState<string | null>(null);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(initialCached?.warning ?? null);
   const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
 
-  const loadSeasons = useCallback(async () => {
-    setLoading(true);
+  const loadSeasons = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh ? getCachedSeasons({ tab }) : null;
+    if (cached) {
+      setLabel(cached.label);
+      setItems(cached.items);
+      setWarning(cached.warning ?? null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     setError(null);
-    setWarning(null);
     try {
-      const res = await getSeasons({ tab });
+      const res = await getSeasons({ tab }, { forceRefresh });
       setLabel(res.label);
       setItems(res.items);
-      if (res.warning) setWarning(res.warning);
+      setWarning(res.warning ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load seasonal releases.');
-      setItems([]);
+      if (!cached) {
+        setError(err instanceof Error ? err.message : 'Failed to load seasonal releases.');
+        setItems([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -117,7 +128,7 @@ export function SeasonsPage({ onAddedToList, onNotify }: SeasonsPageProps) {
       {error && (
         <div className="banner banner-error">
           <span>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={loadSeasons}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadSeasons(true)}>
             Retry
           </button>
         </div>

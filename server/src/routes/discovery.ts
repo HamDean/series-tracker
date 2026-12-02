@@ -32,6 +32,17 @@ export function createDiscoveryRouter(params: {
       }
 
       const result = await anilistClient.searchAnime(q, 10);
+      // Pure public AniList search: cache at Netlify's durable CDN edge
+      if (!result.stale) {
+        res.setHeader(
+          'Netlify-CDN-Cache-Control',
+          'public, durable, max-age=300, stale-while-revalidate=900'
+        );
+        res.setHeader('Netlify-Vary', 'query=q');
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      } else {
+        res.setHeader('Cache-Control', 'no-store');
+      }
       res.json({
         results: result.data,
         fromCache: result.fromCache,
@@ -56,6 +67,8 @@ export function createDiscoveryRouter(params: {
         parsed.data.season,
         parsed.data.year
       );
+      // Annotated with personal inList badges — keep out of shared CDN cache
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.json(data);
     } catch (err) {
       next(err);
@@ -71,6 +84,7 @@ export function createDiscoveryRouter(params: {
       }
 
       const data = await recommendationService.getRecommendations(parsed.data.minScore);
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.json(data);
     } catch (err) {
       next(err);

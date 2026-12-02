@@ -1,4 +1,5 @@
 import type { DbClient } from '../db/database.js';
+import { MemoryCache } from '../cache/memoryCache.js';
 import type { AniListMedia, AnimeSeason } from '../types.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
@@ -116,6 +117,7 @@ export interface AniListClientInterface {
 
 export class AniListClient implements AniListClientInterface {
   private requestTimestamps: number[] = [];
+  private readonly l1Cache = new MemoryCache<unknown>(150);
 
   constructor(private readonly db: DbClient) {}
 
@@ -174,8 +176,16 @@ export class AniListClient implements AniListClientInterface {
     variables: Record<string, unknown>,
     transform: (data: unknown) => T
   ): Promise<CachedResult<T>> {
+    // L1: In-memory cache (zero Turso round-trips on warm invocations)
+    const l1Hit = this.l1Cache.getWithMeta(cacheKey);
+    if (l1Hit && !l1Hit.expired) {
+      return { data: l1Hit.value as T, fromCache: true, stale: false };
+    }
+
+    // L2: Persistent SQLite/Turso cache
     const cached = await this.readCache<T>(cacheKey);
     if (cached && !cached.expired) {
+      this.l1Cache.set(cacheKey, cached.payload, Math.min(ttlMs, 10 * 60_000));
       return { data: cached.payload, fromCache: true, stale: false };
     }
 
@@ -210,13 +220,15 @@ export class AniListClient implements AniListClientInterface {
       }
 
       const transformed = transform(json.data);
+      this.l1Cache.set(cacheKey, transformed, Math.min(ttlMs, 10 * 60_000));
       await this.writeCache(cacheKey, transformed, ttlMs);
       return { data: transformed, fromCache: false, stale: false };
     } catch (err) {
-      // Graceful degradation: serve stale cached data when AniList fails
-      if (cached) {
+      // Graceful degradation: serve stale L2 or L1 cached data when AniList fails
+      const fallback = cached?.payload ?? (l1Hit?.value as T | undefined);
+      if (fallback !== undefined) {
         return {
-          data: cached.payload,
+          data: fallback,
           fromCache: true,
           stale: true,
           warning:

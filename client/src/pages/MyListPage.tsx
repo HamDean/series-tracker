@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { deleteEntry, listEntries, updateEntry } from '../api/client';
+import { deleteEntry, getCachedEntries, listEntries, updateEntry } from '../api/client';
 import { EntryDetailDrawer } from '../components/EntryDetailDrawer';
 import { ProgressGauge } from '../components/ProgressGauge';
 import { StatusPill } from '../components/StatusPill';
@@ -27,11 +27,12 @@ interface MyListPageProps {
 }
 
 export function MyListPage({ refreshSignal, onOpenAdd, onNotify }: MyListPageProps) {
-  const [entries, setEntries] = useState<AnimeEntry[]>([]);
+  const initialEntries = getCachedEntries({ sort: 'date_added', order: 'desc' });
+  const [entries, setEntries] = useState<AnimeEntry[]>(initialEntries?.entries ?? []);
   const [allEntriesCount, setAllEntriesCount] = useState<Record<string, number>>({});
   const [stats, setStats] = useState({ total: 0, watching: 0, avgScore: '—' });
-  const [availableGenres, setAvailableGenres] = useState<string[]>([]);
-  const [availableYears, setAvailableYears] = useState<number[]>([]);
+  const [availableGenres, setAvailableGenres] = useState<string[]>(initialEntries?.filters.genres ?? []);
+  const [availableYears, setAvailableYears] = useState<number[]>(initialEntries?.filters.years ?? []);
 
   const [statusFilter, setStatusFilter] = useState<AnimeStatus | 'ALL'>('ALL');
   const [genreFilter, setGenreFilter] = useState('');
@@ -39,13 +40,13 @@ export function MyListPage({ refreshSignal, onOpenAdd, onNotify }: MyListPagePro
   const [searchFilter, setSearchFilter] = useState('');
   const [sortBy, setSortBy] = useState<'date_added' | 'my_rating' | 'title'>('date_added');
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialEntries);
   const [error, setError] = useState<string | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<AnimeEntry | null>(null);
 
-  const loadSummary = useCallback(async () => {
+  const loadSummary = useCallback(async (forceRefresh = false) => {
     try {
-      const res = await listEntries({});
+      const res = await listEntries({}, { forceRefresh });
       const counts: Record<string, number> = { ALL: res.entries.length };
       let ratedSum = 0;
       let ratedCount = 0;
@@ -69,21 +70,32 @@ export function MyListPage({ refreshSignal, onOpenAdd, onNotify }: MyListPagePro
     }
   }, []);
 
-  const loadFiltered = useCallback(async () => {
-    setLoading(true);
+  const loadFiltered = useCallback(async (forceRefresh = false) => {
+    const queryParams = {
+      status: statusFilter,
+      genre: genreFilter || undefined,
+      year: yearFilter || undefined,
+      search: searchFilter.trim() || undefined,
+      sort: sortBy,
+      order: (sortBy === 'title' ? 'asc' : 'desc') as 'asc' | 'desc',
+    };
+
+    const cached = !forceRefresh ? getCachedEntries(queryParams) : null;
+    if (cached) {
+      setEntries(cached.entries);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     setError(null);
     try {
-      const res = await listEntries({
-        status: statusFilter,
-        genre: genreFilter || undefined,
-        year: yearFilter || undefined,
-        search: searchFilter.trim() || undefined,
-        sort: sortBy,
-        order: sortBy === 'title' ? 'asc' : 'desc',
-      });
+      const res = await listEntries(queryParams, { forceRefresh });
       setEntries(res.entries);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load your list.');
+      if (!cached) {
+        setError(err instanceof Error ? err.message : 'Failed to load your list.');
+      }
     } finally {
       setLoading(false);
     }
@@ -237,7 +249,7 @@ export function MyListPage({ refreshSignal, onOpenAdd, onNotify }: MyListPagePro
       {error && (
         <div className="banner banner-error">
           <span>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={loadFiltered}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadFiltered(true)}>
             Retry
           </button>
         </div>

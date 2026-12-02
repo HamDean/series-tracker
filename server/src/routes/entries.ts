@@ -27,6 +27,7 @@ export function createEntriesRouter(entryService: EntryService): Router {
         entryService.list(parsed.data),
         entryService.getFilterMetadata(),
       ]);
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.json({ entries, filters });
     } catch (err) {
       next(err);
@@ -45,6 +46,7 @@ export function createEntriesRouter(entryService: EntryService): Router {
         res.status(404).json({ error: 'Entry not found.' });
         return;
       }
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.json({ entry });
     } catch (err) {
       next(err);
@@ -103,6 +105,7 @@ export function createEntriesRouter(entryService: EntryService): Router {
       }
 
       const entry = await entryService.update(id, parsed.data);
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.json({ entry });
     } catch (err) {
       next(err);

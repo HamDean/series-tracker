@@ -1,4 +1,5 @@
 import type { AniListClientInterface } from '../clients/anilistClient.js';
+import { MemoryCache } from '../cache/memoryCache.js';
 import type { EntryService } from './entryService.js';
 import type { AniListMedia, AnimeEntry, RecommendationItem } from '../types.js';
 
@@ -209,20 +210,33 @@ export function rankRecommendations(params: {
     .slice(0, limit);
 }
 
+export interface RecommendationResponse {
+  minScore: number;
+  topGenres: string[];
+  basedOn: string[];
+  items: RecommendationItem[];
+  stale: boolean;
+  fromCache?: boolean;
+  warning?: string;
+}
+
 export class RecommendationService {
+  private readonly computedCache = new MemoryCache<RecommendationResponse>(40);
+
   constructor(
     private readonly anilist: AniListClientInterface,
     private readonly entries: EntryService
   ) {}
 
-  async getRecommendations(minScore = 75): Promise<{
-    minScore: number;
-    topGenres: string[];
-    basedOn: string[];
-    items: RecommendationItem[];
-    stale: boolean;
-    warning?: string;
-  }> {
+  private computeListFingerprint(entries: AnimeEntry[], minScore: number): string {
+    let latestUpdated = '';
+    for (const e of entries) {
+      if (e.date_updated > latestUpdated) latestUpdated = e.date_updated;
+    }
+    return `recs:${entries.length}:${latestUpdated}:${minScore}`;
+  }
+
+  async getRecommendations(minScore = 75): Promise<RecommendationResponse> {
     const entries = await this.entries.list({});
 
     if (entries.length === 0) {
@@ -232,7 +246,14 @@ export class RecommendationService {
         basedOn: [],
         items: [],
         stale: false,
+        fromCache: false,
       };
+    }
+
+    const cacheKey = this.computeListFingerprint(entries, minScore);
+    const cached = this.computedCache.get(cacheKey);
+    if (cached) {
+      return { ...cached, fromCache: true };
     }
 
     const { topGenres } = buildTasteProfile(entries);
@@ -298,13 +319,20 @@ export class RecommendationService {
       limit: 18,
     });
 
-    return {
+    const response: RecommendationResponse = {
       minScore,
       topGenres,
       basedOn: ratedSeeds.map((s) => s.title),
       items,
       stale,
+      fromCache: false,
       warning,
     };
+
+    if (!stale) {
+      this.computedCache.set(cacheKey, response, 30 * 60_000);
+    }
+
+    return response;
   }
 }
