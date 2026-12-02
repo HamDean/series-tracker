@@ -1,4 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Row } from '@libsql/client';
+import type { DbClient } from '../db/database.js';
 import type {
   AnimeEntry,
   AnimeSeason,
@@ -20,27 +21,8 @@ export class ServiceError extends Error {
   }
 }
 
-interface EntryRow {
-  id: number;
-  anilist_id: number | null;
-  title: string;
-  native_title: string | null;
-  cover_url: string | null;
-  genres: string;
-  tags: string;
-  total_episodes: number | null;
-  season: AnimeSeason | null;
-  year: number | null;
-  community_score: number | null;
-  status: AnimeStatus;
-  episodes_watched: number;
-  my_rating: number | null;
-  notes: string;
-  date_added: string;
-  date_updated: string;
-}
-
-function parseJsonArray(raw: string): string[] {
+function parseJsonArray(raw: unknown): string[] {
+  if (typeof raw !== 'string') return [];
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
@@ -49,49 +31,49 @@ function parseJsonArray(raw: string): string[] {
   }
 }
 
-function rowToEntry(row: EntryRow): AnimeEntry {
+function rowToEntry(row: Row): AnimeEntry {
   return {
-    id: row.id,
-    anilist_id: row.anilist_id,
-    title: row.title,
-    native_title: row.native_title,
-    cover_url: row.cover_url,
+    id: Number(row.id),
+    anilist_id: row.anilist_id != null ? Number(row.anilist_id) : null,
+    title: String(row.title),
+    native_title: row.native_title != null ? String(row.native_title) : null,
+    cover_url: row.cover_url != null ? String(row.cover_url) : null,
     genres: parseJsonArray(row.genres),
     tags: parseJsonArray(row.tags),
-    total_episodes: row.total_episodes,
-    season: row.season,
-    year: row.year,
-    community_score: row.community_score,
-    status: row.status,
-    episodes_watched: row.episodes_watched,
-    my_rating: row.my_rating,
-    notes: row.notes,
-    date_added: row.date_added,
-    date_updated: row.date_updated,
+    total_episodes: row.total_episodes != null ? Number(row.total_episodes) : null,
+    season: (row.season as AnimeSeason | null) ?? null,
+    year: row.year != null ? Number(row.year) : null,
+    community_score: row.community_score != null ? Number(row.community_score) : null,
+    status: String(row.status) as AnimeStatus,
+    episodes_watched: Number(row.episodes_watched ?? 0),
+    my_rating: row.my_rating != null ? Number(row.my_rating) : null,
+    notes: String(row.notes ?? ''),
+    date_added: String(row.date_added),
+    date_updated: String(row.date_updated),
   };
 }
 
 export class EntryService {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: DbClient) {}
 
-  list(filter: ListEntriesFilter = {}): AnimeEntry[] {
+  async list(filter: ListEntriesFilter = {}): Promise<AnimeEntry[]> {
     const conditions: string[] = [];
-    const params: (string | number)[] = [];
+    const args: (string | number)[] = [];
 
     if (filter.status) {
       conditions.push('status = ?');
-      params.push(filter.status);
+      args.push(filter.status);
     }
 
     if (filter.year != null) {
       conditions.push('year = ?');
-      params.push(filter.year);
+      args.push(filter.year);
     }
 
     if (filter.search) {
-      conditions.push('(LOWER(title) LIKE ? OR LOWER(COALESCE(native_title, \'\')) LIKE ?)');
+      conditions.push("(LOWER(title) LIKE ? OR LOWER(COALESCE(native_title, '')) LIKE ?)");
       const q = `%${filter.search.toLowerCase()}%`;
-      params.push(q, q);
+      args.push(q, q);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -102,7 +84,6 @@ export class EntryService {
 
     let orderClause: string;
     if (sortField === 'my_rating') {
-      // Keep unrated entries at the bottom regardless of sort direction
       orderClause = `ORDER BY (my_rating IS NULL) ASC, my_rating ${order}, date_added DESC`;
     } else if (sortField === 'title') {
       orderClause = `ORDER BY LOWER(title) ${order}, id ASC`;
@@ -111,8 +92,8 @@ export class EntryService {
     }
 
     const sql = `SELECT * FROM anime_entry ${whereClause} ${orderClause}`;
-    const rows = this.db.prepare(sql).all(...params) as unknown as EntryRow[];
-    let entries = rows.map(rowToEntry);
+    const result = await this.db.execute({ sql, args });
+    let entries = result.rows.map(rowToEntry);
 
     if (filter.genre) {
       const targetGenre = filter.genre.toLowerCase();
@@ -124,23 +105,27 @@ export class EntryService {
     return entries;
   }
 
-  getById(id: number): AnimeEntry | null {
-    const row = this.db
-      .prepare('SELECT * FROM anime_entry WHERE id = ?')
-      .get(id) as unknown as EntryRow | undefined;
+  async getById(id: number): Promise<AnimeEntry | null> {
+    const result = await this.db.execute({
+      sql: 'SELECT * FROM anime_entry WHERE id = ?',
+      args: [id],
+    });
+    const row = result.rows[0];
     return row ? rowToEntry(row) : null;
   }
 
-  getByAniListId(anilistId: number): AnimeEntry | null {
-    const row = this.db
-      .prepare('SELECT * FROM anime_entry WHERE anilist_id = ?')
-      .get(anilistId) as unknown as EntryRow | undefined;
+  async getByAniListId(anilistId: number): Promise<AnimeEntry | null> {
+    const result = await this.db.execute({
+      sql: 'SELECT * FROM anime_entry WHERE anilist_id = ?',
+      args: [anilistId],
+    });
+    const row = result.rows[0];
     return row ? rowToEntry(row) : null;
   }
 
-  create(input: CreateEntryInput): AnimeEntry {
+  async create(input: CreateEntryInput): Promise<AnimeEntry> {
     if (input.anilist_id != null) {
-      const existing = this.getByAniListId(input.anilist_id);
+      const existing = await this.getByAniListId(input.anilist_id);
       if (existing) {
         throw new ServiceError(
           `"${existing.title}" is already in your list.`,
@@ -159,35 +144,36 @@ export class EntryService {
     }
 
     try {
-      const stmt = this.db.prepare(`
-        INSERT INTO anime_entry (
-          anilist_id, title, native_title, cover_url, genres, tags,
-          total_episodes, season, year, community_score,
-          status, episodes_watched, my_rating, notes,
-          date_added, date_updated
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
+      const result = await this.db.execute({
+        sql: `
+          INSERT INTO anime_entry (
+            anilist_id, title, native_title, cover_url, genres, tags,
+            total_episodes, season, year, community_score,
+            status, episodes_watched, my_rating, notes,
+            date_added, date_updated
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          input.anilist_id ?? null,
+          input.title.trim(),
+          input.native_title ?? null,
+          input.cover_url ?? null,
+          JSON.stringify(input.genres ?? []),
+          JSON.stringify(input.tags ?? []),
+          input.total_episodes ?? null,
+          input.season ?? null,
+          input.year ?? null,
+          input.community_score ?? null,
+          status,
+          episodesWatched,
+          input.my_rating ?? null,
+          input.notes ?? '',
+          now,
+          now,
+        ],
+      });
 
-      const result = stmt.run(
-        input.anilist_id ?? null,
-        input.title.trim(),
-        input.native_title ?? null,
-        input.cover_url ?? null,
-        JSON.stringify(input.genres ?? []),
-        JSON.stringify(input.tags ?? []),
-        input.total_episodes ?? null,
-        input.season ?? null,
-        input.year ?? null,
-        input.community_score ?? null,
-        status,
-        episodesWatched,
-        input.my_rating ?? null,
-        input.notes ?? '',
-        now,
-        now
-      );
-
-      const created = this.getById(Number(result.lastInsertRowid));
+      const created = await this.getById(Number(result.lastInsertRowid));
       if (!created) {
         throw new ServiceError('Failed to retrieve newly created entry.', 500, 'CREATE_FAILED');
       }
@@ -195,15 +181,15 @@ export class EntryService {
     } catch (err: unknown) {
       if (err instanceof ServiceError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('UNIQUE constraint failed: anime_entry.anilist_id')) {
+      if (msg.includes('UNIQUE constraint failed') && msg.includes('anilist_id')) {
         throw new ServiceError('This AniList title is already in your list.', 409, 'DUPLICATE_ANILIST_ID');
       }
       throw err;
     }
   }
 
-  update(id: number, input: UpdateEntryInput): AnimeEntry {
-    const existing = this.getById(id);
+  async update(id: number, input: UpdateEntryInput): Promise<AnimeEntry> {
+    const existing = await this.getById(id);
     if (!existing) {
       throw new ServiceError('Entry not found.', 404, 'NOT_FOUND');
     }
@@ -223,53 +209,57 @@ export class EntryService {
 
     const now = new Date().toISOString();
 
-    const stmt = this.db.prepare(`
-      UPDATE anime_entry SET
-        title = ?,
-        native_title = ?,
-        cover_url = ?,
-        genres = ?,
-        tags = ?,
-        total_episodes = ?,
-        season = ?,
-        year = ?,
-        community_score = ?,
-        status = ?,
-        episodes_watched = ?,
-        my_rating = ?,
-        notes = ?,
-        date_updated = ?
-      WHERE id = ?
-    `);
+    await this.db.execute({
+      sql: `
+        UPDATE anime_entry SET
+          title = ?,
+          native_title = ?,
+          cover_url = ?,
+          genres = ?,
+          tags = ?,
+          total_episodes = ?,
+          season = ?,
+          year = ?,
+          community_score = ?,
+          status = ?,
+          episodes_watched = ?,
+          my_rating = ?,
+          notes = ?,
+          date_updated = ?
+        WHERE id = ?
+      `,
+      args: [
+        input.title !== undefined ? input.title.trim() : existing.title,
+        input.native_title !== undefined ? input.native_title : existing.native_title,
+        input.cover_url !== undefined ? input.cover_url : existing.cover_url,
+        JSON.stringify(input.genres !== undefined ? input.genres : existing.genres),
+        JSON.stringify(input.tags !== undefined ? input.tags : existing.tags),
+        nextTotal,
+        input.season !== undefined ? input.season : existing.season,
+        input.year !== undefined ? input.year : existing.year,
+        input.community_score !== undefined ? input.community_score : existing.community_score,
+        input.status !== undefined ? input.status : existing.status,
+        nextWatched,
+        input.my_rating !== undefined ? input.my_rating : existing.my_rating,
+        input.notes !== undefined ? input.notes : existing.notes,
+        now,
+        id,
+      ],
+    });
 
-    stmt.run(
-      input.title !== undefined ? input.title.trim() : existing.title,
-      input.native_title !== undefined ? input.native_title : existing.native_title,
-      input.cover_url !== undefined ? input.cover_url : existing.cover_url,
-      JSON.stringify(input.genres !== undefined ? input.genres : existing.genres),
-      JSON.stringify(input.tags !== undefined ? input.tags : existing.tags),
-      nextTotal,
-      input.season !== undefined ? input.season : existing.season,
-      input.year !== undefined ? input.year : existing.year,
-      input.community_score !== undefined ? input.community_score : existing.community_score,
-      input.status !== undefined ? input.status : existing.status,
-      nextWatched,
-      input.my_rating !== undefined ? input.my_rating : existing.my_rating,
-      input.notes !== undefined ? input.notes : existing.notes,
-      now,
-      id
-    );
-
-    return this.getById(id)!;
+    return (await this.getById(id))!;
   }
 
-  delete(id: number): boolean {
-    const result = this.db.prepare('DELETE FROM anime_entry WHERE id = ?').run(id);
-    return Number(result.changes) > 0;
+  async delete(id: number): Promise<boolean> {
+    const result = await this.db.execute({
+      sql: 'DELETE FROM anime_entry WHERE id = ?',
+      args: [id],
+    });
+    return Number(result.rowsAffected) > 0;
   }
 
-  getFilterMetadata(): { genres: string[]; years: number[] } {
-    const all = this.list({});
+  async getFilterMetadata(): Promise<{ genres: string[]; years: number[] }> {
+    const all = await this.list({});
     const genreSet = new Set<string>();
     const yearSet = new Set<number>();
 

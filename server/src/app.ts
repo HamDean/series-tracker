@@ -3,7 +3,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from './db/database.js';
 import { AniListClient, AniListError, type AniListClientInterface } from './clients/anilistClient.js';
 import { EntryService, ServiceError } from './services/entryService.js';
 import { SeasonService } from './services/seasonService.js';
@@ -14,7 +14,7 @@ import { createDiscoveryRouter } from './routes/discovery.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface AppDependencies {
-  db: DatabaseSync;
+  db: DbClient;
   anilistClient?: AniListClientInterface;
 }
 

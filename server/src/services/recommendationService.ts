@@ -223,7 +223,7 @@ export class RecommendationService {
     stale: boolean;
     warning?: string;
   }> {
-    const entries = this.entries.list({});
+    const entries = await this.entries.list({});
 
     if (entries.length === 0) {
       return {

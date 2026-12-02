@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from '../db/database.js';
 import type { AniListMedia, AnimeSeason } from '../types.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
@@ -117,7 +117,7 @@ export interface AniListClientInterface {
 export class AniListClient implements AniListClientInterface {
   private requestTimestamps: number[] = [];
 
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: DbClient) {}
 
   private checkRateLimit(): void {
     const now = Date.now();
@@ -135,12 +135,13 @@ export class AniListClient implements AniListClientInterface {
     this.requestTimestamps.push(now);
   }
 
-  private readCache<T>(key: string): { payload: T; expired: boolean } | null {
-    const row = this.db
-      .prepare('SELECT payload, expires_at FROM anilist_cache WHERE cache_key = ?')
-      .get(key) as { payload: string; expires_at: string } | undefined;
-
-    if (!row) return null;
+  private async readCache<T>(key: string): Promise<{ payload: T; expired: boolean } | null> {
+    const res = await this.db.execute({
+      sql: 'SELECT payload, expires_at FROM anilist_cache WHERE cache_key = ?',
+      args: [key],
+    });
+    const row = res.rows[0];
+    if (!row || typeof row.payload !== 'string' || typeof row.expires_at !== 'string') return null;
     try {
       const payload = JSON.parse(row.payload) as T;
       const expired = Date.now() > Date.parse(row.expires_at);
@@ -150,19 +151,20 @@ export class AniListClient implements AniListClientInterface {
     }
   }
 
-  private writeCache<T>(key: string, payload: T, ttlMs: number): void {
+  private async writeCache<T>(key: string, payload: T, ttlMs: number): Promise<void> {
     const now = new Date();
     const expires = new Date(now.getTime() + ttlMs);
-    this.db
-      .prepare(`
+    await this.db.execute({
+      sql: `
         INSERT INTO anilist_cache (cache_key, payload, fetched_at, expires_at)
         VALUES (?, ?, ?, ?)
         ON CONFLICT(cache_key) DO UPDATE SET
           payload = excluded.payload,
           fetched_at = excluded.fetched_at,
           expires_at = excluded.expires_at
-      `)
-      .run(key, JSON.stringify(payload), now.toISOString(), expires.toISOString());
+      `,
+      args: [key, JSON.stringify(payload), now.toISOString(), expires.toISOString()],
+    });
   }
 
   private async queryGraphQL<T>(
@@ -172,7 +174,7 @@ export class AniListClient implements AniListClientInterface {
     variables: Record<string, unknown>,
     transform: (data: unknown) => T
   ): Promise<CachedResult<T>> {
-    const cached = this.readCache<T>(cacheKey);
+    const cached = await this.readCache<T>(cacheKey);
     if (cached && !cached.expired) {
       return { data: cached.payload, fromCache: true, stale: false };
     }
@@ -208,7 +210,7 @@ export class AniListClient implements AniListClientInterface {
       }
 
       const transformed = transform(json.data);
-      this.writeCache(cacheKey, transformed, ttlMs);
+      await this.writeCache(cacheKey, transformed, ttlMs);
       return { data: transformed, fromCache: false, stale: false };
     } catch (err) {
       // Graceful degradation: serve stale cached data when AniList fails

@@ -149,33 +149,36 @@ const SAMPLE_ENTRIES: CreateEntryInput[] = [
   },
 ];
 
-function seed() {
+async function seed() {
   const dbPath = getDefaultDbPath();
-  const db = createDatabase(dbPath);
+  const db = await createDatabase({ filePath: dbPath });
   const entryService = new EntryService(db);
 
   let inserted = 0;
   let skipped = 0;
 
   for (const item of SAMPLE_ENTRIES) {
-    if (item.anilist_id != null && entryService.getByAniListId(item.anilist_id)) {
+    if (item.anilist_id != null && (await entryService.getByAniListId(item.anilist_id))) {
       skipped++;
       continue;
     }
     if (item.anilist_id == null) {
-      const existingManual = entryService
-        .list({ search: item.title })
-        .find((e) => e.anilist_id == null && e.title.toLowerCase() === item.title.toLowerCase());
+      const existingManual = (await entryService.list({ search: item.title })).find(
+        (e) => e.anilist_id == null && e.title.toLowerCase() === item.title.toLowerCase()
+      );
       if (existingManual) {
         skipped++;
         continue;
       }
     }
-    entryService.create(item);
+    await entryService.create(item);
     inserted++;
   }
 
   console.log(`Seed complete (${dbPath}): ${inserted} inserted, ${skipped} already present.`);
 }
 
-seed();
+seed().catch((err) => {
+  console.error('Seed failed:', err);
+  process.exit(1);
+});

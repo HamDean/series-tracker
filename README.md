@@ -43,16 +43,24 @@ Open **http://localhost:5173** in your browser.
 
 ---
 
-## Deploying to Render (Clean Start + Persistent SQLite)
+## Deploying for Free (Render Free + Turso Free SQLite)
 
-This repo includes a [`render.yaml`](./render.yaml) Blueprint configured for a single Node 22 Web Service with a 1 GB persistent disk at `/var/data/kiroku.db` (and **no seed script** executed, so you start with a completely empty list):
+Because Render's Free tier resets local files on sleep/redeploy, Kiroku uses `@libsql/client`:
+- **Local dev**: automatically uses local SQLite (`server/data/kiroku.db`).
+- **Production (free forever)**: connects to a free hosted SQLite database on [Turso](https://turso.tech/) (no credit card required) via `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
 
-1. Push this repository to your personal GitHub account.
-2. In the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint**.
-3. Connect your personal repository — Render automatically reads `render.yaml`.
-4. Click **Apply** to build and deploy. Your app will be live on `https://<your-service>.onrender.com` with persistent SQLite storage across deploys.
+### 1. Create a Free SQLite Database on Turso
+1. Sign up free at [app.turso.tech](https://app.turso.tech/) (GitHub login, no card).
+2. Click **Create Database** (e.g. `kiroku-tracker`).
+3. Click **Generate Token** (Read & Write) and copy:
+   - `TURSO_DATABASE_URL` (`libsql://...turso.io`)
+   - `TURSO_AUTH_TOKEN`
 
-> **Note:** Render's Persistent Disk requires the Starter plan (\$7/mo). If you want to test on Render's Free tier first, remove the `disk:` block from `render.yaml` (note that the filesystem on Render Free resets on redeploy/spin-down).
+### 2. Deploy on Render Free
+1. Push this repo to your personal GitHub account.
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and connect your repo.
+3. Render reads [`render.yaml`](./render.yaml) (`plan: free`) and prompts you to paste `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+4. Click **Apply** — Kiroku builds and deploys with a 100% clean, empty persistent database.
 
 ---
 

@@ -71,7 +71,7 @@ export class SeasonService {
       result = await this.anilist.getUpcomingAnime(24);
     }
 
-    const userEntries = this.entries.list({});
+    const userEntries = await this.entries.list({});
     const byAniListId = new Map(
       userEntries
         .filter((e) => e.anilist_id != null)

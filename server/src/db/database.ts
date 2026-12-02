@@ -1,20 +1,36 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createClient, type Client } from '@libsql/client';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function createDatabase(dbPath: string): DatabaseSync {
-  if (dbPath !== ':memory:') {
-    const dir = path.dirname(dbPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+export type DbClient = Client;
+
+export async function createDatabase(options?: {
+  url?: string;
+  authToken?: string;
+  filePath?: string;
+}): Promise<DbClient> {
+  let url = options?.url ?? process.env.TURSO_DATABASE_URL;
+  const authToken = options?.authToken ?? process.env.TURSO_AUTH_TOKEN;
+
+  if (!url) {
+    const filePath = options?.filePath ?? getDefaultDbPath();
+    if (filePath === ':memory:') {
+      url = ':memory:';
+    } else {
+      const dir = path.dirname(filePath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      url = `file:${filePath}`;
     }
   }
 
-  const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
+  const db = createClient({
+    url,
+    ...(authToken ? { authToken } : {}),
+  });
 
-  db.exec(`
+  await db.executeMultiple(`
     CREATE TABLE IF NOT EXISTS anime_entry (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       anilist_id INTEGER UNIQUE,

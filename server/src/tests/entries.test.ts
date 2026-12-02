@@ -6,8 +6,8 @@ import { createApp } from '../app.js';
 describe('POST /api/entries (Add Entry Endpoint)', () => {
   let app: ReturnType<typeof createApp>['app'];
 
-  beforeEach(() => {
-    const db = createDatabase(':memory:');
+  beforeEach(async () => {
+    const db = await createDatabase({ filePath: ':memory:' });
     ({ app } = createApp({ db }));
   });
 
