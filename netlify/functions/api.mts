@@ -1,12 +1,12 @@
 import serverless from 'serverless-http';
-import { createDatabase } from '../../server/src/db/database.js';
+import { createWebDatabase } from '../../server/src/db/webDatabase.js';
 import { createApp } from '../../server/src/app.js';
 
 let cachedHandler: ReturnType<typeof serverless> | null = null;
 
 async function getHandler() {
   if (!cachedHandler) {
-    const db = await createDatabase({
+    const db = await createWebDatabase({
       url: process.env.TURSO_DATABASE_URL,
       authToken: process.env.TURSO_AUTH_TOKEN,
     });
