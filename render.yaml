@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: kiroku-series-tracker
+    runtime: node
+    plan: starter
+    buildCommand: npm run render:build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: DB_PATH
+        value: /var/data/kiroku.db
+    disk:
+      name: kiroku-sqlite-data
+      mountPath: /var/data
+      sizeGB: 1

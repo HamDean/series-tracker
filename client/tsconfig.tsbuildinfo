@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/api/client.ts","./src/components/addanimemodal.tsx","./src/components/entrydetaildrawer.tsx","./src/components/navbar.tsx","./src/components/progressgauge.tsx","./src/components/statuspill.tsx","./src/pages/mylistpage.tsx","./src/pages/recommendationspage.tsx","./src/pages/seasonspage.tsx"],"version":"5.9.3"}

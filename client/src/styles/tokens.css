@@ -1,0 +1,89 @@
+/* ==========================================================================
+   Kiroku Design Tokens — Polar.sh × Warm Japanese Bauhaus (Zen Index)
+   Single source of truth for colors, typography, spacing, radii, and motion.
+   ========================================================================== */
+
+:root {
+  /* Surfaces (Washi Paper & Warm Sand) */
+  --bg-canvas: #F6F4EE;
+  --bg-surface: #EFECE3;
+  --bg-surface-deep: #E6E1D7;
+  --bg-elevated: #FAF8F3;
+
+  /* Ink / Text */
+  --ink-primary: #111111;
+  --ink-body: #333333;
+  --ink-muted: #777777;
+  --ink-inverse: #F6F4EE;
+
+  /* Hairline Borders */
+  --border-subtle: #DCD6CA;
+  --border-strong: #BEB8AD;
+  --border-ink: #111111;
+
+  /* Accent (Vermilion / Burnt Orange) */
+  --accent: #C84B20;
+  --accent-hover: #A93D18;
+  --accent-soft: #F5E5DE;
+  --accent-ink: #F6F4EE;
+
+  /* Semantic Status */
+  --status-watching-bg: var(--accent);
+  --status-watching-fg: var(--accent-ink);
+  --status-completed-bg: var(--bg-surface-deep);
+  --status-completed-fg: var(--ink-primary);
+  --status-plan-bg: var(--bg-surface);
+  --status-plan-fg: var(--ink-body);
+  --status-hold-bg: #EFE6D5;
+  --status-hold-fg: #6E4E1E;
+  --status-dropped-bg: #ECE7E4;
+  --status-dropped-fg: #6E5D57;
+  --danger: #B3261E;
+  --danger-soft: #F9E6E5;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale (Polar.sh ratio adapted for tracker workspace) */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 0.9375rem;  /* 15px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.5rem;       /* 24px */
+  --text-2xl: 2.25rem;     /* 36px */
+  --text-display: 3.125rem;/* 50px */
+
+  /* Spacing Scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* Layout */
+  --container-zen: 960px;
+  --container-wide: 1120px;
+
+  /* Shadows (whisper-quiet) */
+  --shadow-sm: 0 1px 2px rgba(17, 17, 17, 0.04);
+  --shadow-drawer: -8px 0 32px rgba(17, 17, 17, 0.08);
+  --shadow-modal: 0 20px 50px rgba(17, 17, 17, 0.14);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+}
